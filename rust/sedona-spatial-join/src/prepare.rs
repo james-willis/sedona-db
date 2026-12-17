@@ -31,6 +31,7 @@ use sedona_common::{NumSpatialPartitionsConfig, SedonaOptions, sedona_internal_e
 use sedona_expr::statistics::GeoStatistics;
 use sedona_geometry::bounding_box::BoundingBox;
 
+use crate::dynamic_filter::SpatialJoinDynamicFilter;
 use crate::index::spatial_index_builder::SpatialJoinBuildMetrics;
 use crate::join_provider::SpatialJoinProvider;
 use crate::{
@@ -76,6 +77,7 @@ pub(crate) struct SpatialJoinComponentsBuilder {
     join_provider: Arc<dyn SpatialJoinProvider>,
     seed: u64,
     sedona_options: SedonaOptions,
+    dynamic_filter: Option<SpatialJoinDynamicFilter>,
 }
 
 impl SpatialJoinComponentsBuilder {
@@ -109,7 +111,14 @@ impl SpatialJoinComponentsBuilder {
             join_provider,
             seed,
             sedona_options,
+            dynamic_filter: None,
         }
+    }
+
+    /// Publish the build side to a probe-side dynamic filter once it is ready
+    pub fn with_dynamic_filter(mut self, dynamic_filter: Option<SpatialJoinDynamicFilter>) -> Self {
+        self.dynamic_filter = dynamic_filter;
+        self
     }
 
     /// Prepare and return `SpatialJoinComponents` for the given build-side
@@ -205,6 +214,22 @@ impl SpatialJoinComponentsBuilder {
                         partition
                     );
                 }
+            }
+
+            // Every build-side geometry is in one of the regular partitions, so their
+            // bounds cover the build side
+            if let Some(dynamic_filter) = self.dynamic_filter.take() {
+                let mut envelopes = Vec::with_capacity(num_partitions);
+                for k in 0..num_partitions {
+                    let partition = SpatialPartition::Regular(k as u32);
+                    if let Some(bounds) = merged_spilled_partitions
+                        .spilled_partition(partition)?
+                        .bounding_box()
+                    {
+                        envelopes.push(bounds.clone());
+                    }
+                }
+                dynamic_filter.finish(Some(envelopes));
             }
 
             // Create the probe side partitioner matching the build side partitioner
@@ -427,7 +452,8 @@ impl SpatialJoinComponentsBuilder {
             self.probe_threads_count,
             SpatialJoinBuildMetrics::new(0, &self.metrics),
             self.join_provider.clone(),
-        );
+        )
+        .with_dynamic_filter(self.dynamic_filter);
 
         let probe_stream_options = ProbeStreamOptions {
             partitioner: None,
@@ -461,7 +487,8 @@ impl SpatialJoinComponentsBuilder {
             build_partitions,
             SpatialJoinBuildMetrics::new(0, &self.metrics),
             self.join_provider.clone(),
-        );
+        )
+        .with_dynamic_filter(self.dynamic_filter);
 
         let probe_stream_options = ProbeStreamOptions {
             partitioner: None,
