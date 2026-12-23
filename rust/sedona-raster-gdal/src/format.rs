@@ -58,7 +58,8 @@ use sedona_schema::datatypes::SedonaType;
 use crate::{
     gdal_common::{gdal_path_from_object_store_location, with_gdal},
     raster_loader::CancelOnDrop,
-    utils::read_outdb_header,
+    tiff_tiles::TiffImage,
+    utils::read_tiled_outdb_header,
 };
 
 /// The fixed schema returned by every GDAL raster file format.
@@ -281,13 +282,14 @@ impl FileSource for GdalRasterFileSource {
 
     fn create_file_opener(
         &self,
-        _store: Arc<dyn ObjectStore>,
+        store: Arc<dyn ObjectStore>,
         base_config: &FileScanConfig,
         _partition: usize,
     ) -> Result<Arc<dyn FileOpener>> {
         let split_projection =
             SplitProjection::new(self.table_schema.file_schema(), &self.projection);
         let opener: Arc<dyn FileOpener> = Arc::new(GdalRasterFileOpener {
+            store,
             base_url: base_config.object_store_url.to_string(),
             tile: self.tile,
             budget: self.budget.clone(),
@@ -354,6 +356,7 @@ impl FileSource for GdalRasterFileSource {
 
 #[derive(Debug, Clone)]
 struct GdalRasterFileOpener {
+    store: Arc<dyn ObjectStore>,
     base_url: String,
     tile: bool,
     budget: RasterIoBudget,
@@ -365,6 +368,8 @@ impl FileOpener for GdalRasterFileOpener {
     fn open(&self, file: PartitionedFile) -> Result<FileOpenFuture> {
         let path =
             gdal_path_from_object_store_location(&self.base_url, &file.object_meta.location)?;
+        let store = Arc::clone(&self.store);
+        let location = file.object_meta.location.clone();
         let tile = self.tile;
         let budget = self.budget.clone();
         let batch_size = self.batch_size;
@@ -373,6 +378,11 @@ impl FileOpener for GdalRasterFileOpener {
         Ok(Box::pin(async move {
             let cancel = Arc::new(AtomicBool::new(false));
             let _guard = CancelOnDrop(Arc::clone(&cancel));
+            let image = if tile {
+                TiffImage::read(store.as_ref(), &location).await?
+            } else {
+                None
+            };
             // Opening and reading the header is mandatory even though the schema is
             // fixed: this populates the raster's grid, CRS, bands, and nodata. GDAL
             // is synchronous, so keep the open off DataFusion's async worker. The
@@ -387,7 +397,7 @@ impl FileOpener for GdalRasterFileOpener {
                     if cancel.load(Ordering::Acquire) {
                         return Err(exec_datafusion_err!("GDAL raster header open cancelled"));
                     }
-                    with_gdal(|gdal| read_outdb_header(gdal, &path))?
+                    with_gdal(|gdal| read_tiled_outdb_header(gdal, &path, image.as_ref()))?
                 };
                 let capacity = if tile { header.tile_count()? } else { 1 };
                 let mut builder = RasterBuilder::new(capacity);
@@ -462,6 +472,7 @@ mod tests {
         let mut file = PartitionedFile::new("", std::fs::metadata(&raster_path).unwrap().len());
         file.object_meta.location = ObjectStorePath::from_filesystem_path(&raster_path).unwrap();
         let opener = GdalRasterFileOpener {
+            store: Arc::new(object_store::memory::InMemory::new()),
             base_url: "file://".to_string(),
             tile: false,
             budget: RasterIoBudget::new(1),
@@ -490,6 +501,7 @@ mod tests {
         let mut file = PartitionedFile::new("", std::fs::metadata(&raster_path).unwrap().len());
         file.object_meta.location = ObjectStorePath::parse(object_path).unwrap();
         let opener = GdalRasterFileOpener {
+            store: Arc::new(object_store::memory::InMemory::new()),
             base_url,
             tile: false,
             budget: RasterIoBudget::new(1),
@@ -543,6 +555,7 @@ mod tests {
         let budget = RasterIoBudget::new(1);
         let held = budget.try_acquire().unwrap();
         let opener = GdalRasterFileOpener {
+            store: Arc::new(object_store::memory::InMemory::new()),
             base_url,
             tile: false,
             budget: budget.clone(),

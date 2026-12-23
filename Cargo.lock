@@ -3895,6 +3895,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "jpeg-decoder"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00810f1d8b74be64b13dbf3db89ac67740615d6c891f0e7b6179326533011a07"
+
+[[package]]
 name = "js-sys"
 version = "0.3.83"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6246,6 +6252,7 @@ dependencies = [
  "tokio",
  "twox-hash",
  "url",
+ "zarr-raster-codecs",
  "zarrs",
 ]
 
@@ -6310,6 +6317,7 @@ dependencies = [
  "sedona-raster-functions",
  "sedona-schema",
  "sedona-testing",
+ "serde_json",
  "tempfile",
  "tokio",
  "tower-http 0.7.1",
@@ -7680,6 +7688,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "weezl"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d4ca08e5ef825b65b056d9efbd95c8750683f0a6d0466d02e96dc2e4e360f3d2"
+
+[[package]]
 name = "which"
 version = "8.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8138,6 +8152,21 @@ dependencies = [
  "quote",
  "syn 2.0.117",
  "synstructure",
+]
+
+[[package]]
+name = "zarr-raster-codecs"
+version = "0.1.0"
+source = "git+https://github.com/james-willis/zarr-raster-codecs?rev=f0ec3cc#f0ec3cc2d0b1f65c871e61b65b604dd02c9e0600"
+dependencies = [
+ "base64 0.22.1",
+ "inventory",
+ "jpeg-decoder",
+ "serde",
+ "serde_json",
+ "weezl",
+ "zarrs",
+ "zarrs_plugin",
 ]
 
 [[package]]

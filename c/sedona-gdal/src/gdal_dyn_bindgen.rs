@@ -282,6 +282,13 @@ pub(crate) struct SedonaGdalApi {
     pub GDALSetGeoTransform:
         Option<unsafe extern "C" fn(hDS: GDALDatasetH, padfTransform: *mut c_double) -> CPLErr>,
     pub GDALGetProjectionRef: Option<unsafe extern "C" fn(hDS: GDALDatasetH) -> *const c_char>,
+    pub GDALGetMetadataItem: Option<
+        unsafe extern "C" fn(
+            hObject: *mut c_void,
+            pszName: *const c_char,
+            pszDomain: *const c_char,
+        ) -> *const c_char,
+    >,
     pub GDALSetProjection:
         Option<unsafe extern "C" fn(hDS: GDALDatasetH, pszProjection: *const c_char) -> CPLErr>,
     pub GDALGetSpatialRef: Option<unsafe extern "C" fn(hDS: GDALDatasetH) -> OGRSpatialReferenceH>,

@@ -44,6 +44,7 @@ use crate::gdal_common::{
     GdalBandLayout, add_layout_datapointer_bands, band_nodata_to_bytes, convert_gdal_err,
     gdal_to_band_data_type, normalize_outdb_source_path, set_band_nodata_from_bytes,
 };
+use crate::tiff_tiles::{TiffImage, TiffTiles};
 
 /// Append a GDAL dataset as a single in-db raster to the provided [`RasterBuilder`].
 pub fn append_as_indb_raster(dataset: &Dataset, builder: &mut RasterBuilder) -> Result<()> {
@@ -116,6 +117,8 @@ pub(crate) struct OutDbHeader {
     crs: Option<String>,
     bands: Vec<OutDbBandHeader>,
     block_size: (usize, usize),
+    /// Where each block is in the file, when it can be read without GDAL.
+    tiles: Option<TiffTiles>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -126,6 +129,16 @@ struct OutDbBandHeader {
 
 /// Open `path` with GDAL and read its [`OutDbHeader`]. No pixels are read.
 pub(crate) fn read_outdb_header(gdal: &Gdal, path: &str) -> Result<OutDbHeader> {
+    read_tiled_outdb_header(gdal, path, None)
+}
+
+/// [`read_outdb_header`], also locating the tiles of the file's first
+/// `image` when it is a TIFF.
+pub(crate) fn read_tiled_outdb_header(
+    gdal: &Gdal,
+    path: &str,
+    image: Option<&TiffImage>,
+) -> Result<OutDbHeader> {
     let gdal_path = normalize_outdb_source_path(path);
     let dataset = gdal
         .open_ex_with_options(
@@ -170,11 +183,18 @@ pub(crate) fn read_outdb_header(gdal: &Gdal, path: &str) -> Result<OutDbHeader> 
         bands.push(OutDbBandHeader { data_type, nodata });
     }
 
+    let data_types: Vec<_> = bands.iter().map(|band| band.data_type).collect();
+    let tiles = match image {
+        Some(image) => TiffTiles::read(&dataset, image, &data_types)?,
+        None => None,
+    };
+
     Ok(OutDbHeader {
         grid,
         crs,
         bands,
         block_size,
+        tiles,
     })
 }
 
@@ -215,11 +235,19 @@ impl OutDbHeader {
     /// Append one out-db raster for every native GDAL block. Each raster has
     /// the block's grid while its bands retain the full source shape and carry
     /// a view selecting that block. No pixel data is read.
+    ///
+    /// A block located in the file is its own chunk instead, decoded without
+    /// GDAL. A band is one chunk, so a raster of a pixel-interleaved image
+    /// has one `[band, y, x]` band, and of a band-separate image one
+    /// `[y, x]` band for each of its bands. Tiles cropped by the edge of the
+    /// image are still read by GDAL.
     pub(crate) fn append_tiles_to(&self, path: &str, builder: &mut RasterBuilder) -> Result<()> {
         let source_width = self.grid.width.max(0) as usize;
         let source_height = self.grid.height.max(0) as usize;
         let (block_width, block_height) = self.block_size;
         let band_codecs: Vec<String> = (1..=self.bands.len() as i64).map(gdal_codecs).collect();
+        let blocks_across = source_width.div_ceil(block_width);
+        let blocks = blocks_across * source_height.div_ceil(block_height);
 
         for y in (0..source_height).step_by(block_height) {
             for x in (0..source_width).step_by(block_width) {
@@ -231,6 +259,31 @@ impl OutDbHeader {
                 transform[3] = origin_y;
                 Grid::from_gdal(transform, width, height)
                     .start_raster_into(builder, self.crs.as_deref())?;
+
+                // Cropping a tile leaves its rows, or its samples, apart in
+                // memory, which many functions do not accept. GDAL returns
+                // only the pixels inside the image, so such a tile stays with
+                // it: one `[y, x]` band for each of the file's bands.
+                let packed = |tiles: &&TiffTiles| {
+                    width == block_width && (height == block_height || tiles.samples == 1)
+                };
+                if let Some(tiles) = self.tiles.as_ref().filter(packed) {
+                    let block = y / block_height * blocks_across + x / block_width;
+                    let ranges = tiles.ranges.iter().skip(block).step_by(blocks);
+                    for (range, band) in ranges.zip(&self.bands) {
+                        append_tile_band(
+                            path,
+                            tiles,
+                            *range,
+                            band,
+                            (block_height as i64, block_width as i64),
+                            (height as i64, width as i64),
+                            builder,
+                        )?;
+                    }
+                    builder.finish_raster()?;
+                    continue;
+                }
 
                 let view = ViewEntries::new(vec![
                     ViewEntry {
@@ -266,6 +319,54 @@ impl OutDbHeader {
 
         Ok(())
     }
+}
+
+/// Append the band of one TIFF tile: `range` of the file at `path`, holding
+/// `tile_shape` pixels of which the first `shape` are in the image.
+fn append_tile_band(
+    path: &str,
+    tiles: &TiffTiles,
+    range: Option<(i64, i64)>,
+    band: &OutDbBandHeader,
+    tile_shape: (i64, i64),
+    shape: (i64, i64),
+    builder: &mut RasterBuilder,
+) -> Result<()> {
+    let samples = tiles.samples as i64;
+    let dim_names = ["band", "y", "x"];
+    let source_shape = [samples, tile_shape.0, tile_shape.1];
+    let visible_shape = [samples, shape.0, shape.1];
+    // One sample needs no band axis.
+    let first = usize::from(tiles.samples == 1);
+    let view = ViewEntries::new(
+        visible_shape[first..]
+            .iter()
+            .zip(0..)
+            .map(|(&steps, source_axis)| ViewEntry {
+                source_axis,
+                start: 0,
+                step: 1,
+                steps,
+            })
+            .collect(),
+    );
+    // GDAL reads a tile the writer left out as nodata, or zero without it.
+    let zero = vec![0u8; band.data_type.byte_size()];
+    builder.start_band(StartBandArgs {
+        nodata: band.nodata.as_deref(),
+        codecs: Some(&tiles.codecs),
+        chunk: range.map(|(offset, size)| BandChunk {
+            offset: Some(offset),
+            size: Some(size),
+            ..BandChunk::whole_object(path)
+        }),
+        fill_value: Some(band.nodata.as_deref().unwrap_or(&zero)),
+        view: Some(&view),
+        ..StartBandArgs::new(&dim_names[first..], &source_shape[first..], band.data_type)
+    })?;
+    builder.band_data_writer().append_value([]);
+    builder.finish_band()?;
+    Ok(())
 }
 
 /// Materialize a single GDAL dataset as an in-db raster `StructArray`.

@@ -38,6 +38,7 @@ use sedona_gdal::raster::types::GdalDataType;
 use sedona_raster::error::RasterResultExt;
 use sedona_raster::traits::RasterRef;
 use sedona_raster_functions::RasterExecutor;
+use sedona_raster_functions::rs_ensure_loaded::NEEDS_PIXELS_METADATA_KEY;
 use sedona_schema::datatypes::{SedonaType, WKB_GEOMETRY_ITEM_CRS};
 use sedona_schema::matchers::ArgMatcher;
 
@@ -52,6 +53,7 @@ pub fn rs_polygonize_udf() -> SedonaScalarUDF {
         vec![Arc::new(RsPolygonize)],
         Volatility::Immutable,
     )
+    .with_metadata(NEEDS_PIXELS_METADATA_KEY, "true")
 }
 
 #[derive(Debug)]

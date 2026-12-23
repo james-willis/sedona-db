@@ -19,6 +19,7 @@
 //! <https://github.com/georust/gdal/blob/v0.19.0/src/raster/rasterband.rs>.
 //! Original code is licensed under MIT.
 
+use std::ffi::{CStr, CString};
 use std::marker::PhantomData;
 
 use crate::dataset::Dataset;
@@ -192,6 +193,31 @@ impl<'a> RasterBand<'a> {
         let x = unsafe { call_gdal_api!(self.api, GDALGetRasterBandXSize, self.c_rasterband) };
         let y = unsafe { call_gdal_api!(self.api, GDALGetRasterBandYSize, self.c_rasterband) };
         (x as usize, y as usize)
+    }
+
+    /// Fetch one metadata item of `domain`. Return `None` if it is not set,
+    /// or if a name holds a NUL.
+    pub fn metadata_item(&self, name: &str, domain: &str) -> Option<String> {
+        let name = CString::new(name).ok()?;
+        let domain = CString::new(domain).ok()?;
+        let value = unsafe {
+            call_gdal_api!(
+                self.api,
+                GDALGetMetadataItem,
+                self.c_rasterband.cast(),
+                name.as_ptr(),
+                domain.as_ptr()
+            )
+        };
+        if value.is_null() {
+            return None;
+        }
+        // The string is GDAL's, valid only until the next call: copy it.
+        Some(
+            unsafe { CStr::from_ptr(value) }
+                .to_string_lossy()
+                .into_owned(),
+        )
     }
 
     /// Fetch the natural block size as `(x_size, y_size)`.

@@ -44,6 +44,7 @@ use sedona_raster::band_builder::MAX_BAND_DATA_LEN;
 use sedona_raster::error::RasterResultExt;
 use sedona_raster::traits::RasterRef;
 use sedona_raster_functions::RasterExecutor;
+use sedona_raster_functions::rs_ensure_loaded::NEEDS_PIXELS_METADATA_KEY;
 use sedona_schema::datatypes::SedonaType;
 use sedona_schema::matchers::ArgMatcher;
 use sedona_schema::raster::BandDataType;
@@ -109,6 +110,7 @@ pub fn rs_as_geotiff_udf() -> SedonaScalarUDF {
         ],
         Volatility::Immutable,
     )
+    .with_metadata(NEEDS_PIXELS_METADATA_KEY, "true")
 }
 
 /// Variants for different overloads

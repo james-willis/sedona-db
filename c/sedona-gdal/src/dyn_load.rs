@@ -92,6 +92,7 @@ fn load_all_symbols(lib: &Library, api: &mut SedonaGdalApi) -> Result<(), GdalIn
     load_fn!(lib, api, GDALGetGeoTransform);
     load_fn!(lib, api, GDALSetGeoTransform);
     load_fn!(lib, api, GDALGetProjectionRef);
+    load_fn!(lib, api, GDALGetMetadataItem);
     load_fn!(lib, api, GDALSetProjection);
     load_fn!(lib, api, GDALGetSpatialRef);
     load_fn!(lib, api, GDALSetSpatialRef);

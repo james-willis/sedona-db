@@ -48,6 +48,8 @@ use crate::chunk::{BandChunk, ETAG_CHECKSUM_PREFIX, decode_chunk, fill_buffer};
 use crate::fetch_limits::{ByteReservation, FetchLimits};
 use crate::raster_loader::RasterLoadResult;
 use crate::view_entries::ViewEntries;
+// Links the crate, whose codecs register themselves with zarrs.
+use zarr_raster_codecs as _;
 
 /// The most bytes [`ChunkIo::fetch`] reads for one chunk (4 GiB), the same
 /// cap the GDAL loader puts on one decoded read.

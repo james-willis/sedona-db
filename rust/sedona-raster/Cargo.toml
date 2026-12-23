@@ -49,6 +49,7 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt"] }
 url = { workspace = true }
+zarr-raster-codecs = { workspace = true }
 zarrs = { workspace = true, features = ["blosc", "crc32c", "gzip", "sharding", "transpose", "zlib", "zstd"] }
 
 [dev-dependencies]

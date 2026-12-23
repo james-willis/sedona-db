@@ -164,6 +164,7 @@ impl GdalApi {
         set_fn!(GDALGetGeoTransform);
         set_fn!(GDALSetGeoTransform);
         set_fn!(GDALGetProjectionRef);
+        set_fn!(GDALGetMetadataItem);
         set_fn!(GDALSetProjection);
         set_fn!(GDALGetSpatialRef);
         set_fn!(GDALSetSpatialRef);
