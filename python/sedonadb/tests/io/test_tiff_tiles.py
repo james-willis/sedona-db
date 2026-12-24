@@ -162,11 +162,17 @@ def test_mixed_layouts_agree_through_a_view(con, tmp_path):
     tile four `[y, x]` bands."""
     pixels = write_tiled(tmp_path / "a.tif", compress="deflate", interleave="pixel")
     write_tiled(tmp_path / "b.tif", compress="deflate", interleave="band")
-    con.read(tmp_path, format="tif", options={"tile": True}).to_view("t", overwrite=True)
+    con.read(tmp_path, format="tif", options={"tile": True}).to_view(
+        "t", overwrite=True
+    )
+    con.sql("SELECT RS_AsStruct(raster) AS s FROM t").to_view("stored", overwrite=True)
+    # The filters alone do not keep RS_DimToBand from tiles with no band axis:
+    # a predicate on the view may run it before them. A null tile is safe.
+    interleaved = "array_length(s['bands'][1]['dim_names']) = 3"
     con.sql(
-        "SELECT RS_DimToBand(raster, 'band') AS rast FROM t "
-        "WHERE RS_DimSize(raster, 'band') IS NOT NULL "
-        "UNION ALL SELECT raster FROM t WHERE RS_DimSize(raster, 'band') IS NULL"
+        f"SELECT RS_DimToBand(RS_FromStruct(CASE WHEN {interleaved} THEN s END), 'band') "
+        f"AS rast FROM stored WHERE {interleaved} "
+        f"UNION ALL SELECT RS_FromStruct(s) FROM stored WHERE NOT ({interleaved})"
     ).to_view("coherent", overwrite=True)
     table = con.sql(
         "SELECT RS_NumBands(rast) AS n, RS_Value(rast, 1, 1, 1) AS first, "
