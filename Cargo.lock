@@ -3895,6 +3895,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "jpeg-decoder"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "00810f1d8b74be64b13dbf3db89ac67740615d6c891f0e7b6179326533011a07"
+
+[[package]]
 name = "js-sys"
 version = "0.3.83"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3959,6 +3965,26 @@ name = "leb128fmt"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "09edd9e8b54e49e587e4f6295a7d29c3ea94d469cb40ab8ca70b288248a81db2"
+
+[[package]]
+name = "lerc"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8510da66c4080d3aa770ef66608110057a6e4a8f2a0e2973c9c7f3c4814a79ff"
+dependencies = [
+ "lerc-sys",
+]
+
+[[package]]
+name = "lerc-sys"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38c163239cbda8346ec1371c16b8f5180c3e685b38fd2d41cf9816161c37aae3"
+dependencies = [
+ "bindgen 0.72.1",
+ "cc",
+ "glob",
+]
 
 [[package]]
 name = "lexical-core"
@@ -6203,6 +6229,7 @@ dependencies = [
  "tokio",
  "twox-hash",
  "url",
+ "zarr-raster-codecs",
  "zarrs",
 ]
 
@@ -7618,6 +7645,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "weezl"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d4ca08e5ef825b65b056d9efbd95c8750683f0a6d0466d02e96dc2e4e360f3d2"
+
+[[package]]
 name = "which"
 version = "8.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8076,6 +8109,25 @@ dependencies = [
  "quote",
  "syn 2.0.117",
  "synstructure",
+]
+
+[[package]]
+name = "zarr-raster-codecs"
+version = "0.1.0"
+source = "git+https://github.com/james-willis/zarr-raster-codecs?rev=f0ec3cc#f0ec3cc2d0b1f65c871e61b65b604dd02c9e0600"
+dependencies = [
+ "base64 0.22.1",
+ "bytemuck",
+ "flate2",
+ "inventory",
+ "jpeg-decoder",
+ "lerc",
+ "serde",
+ "serde_json",
+ "weezl",
+ "zarrs",
+ "zarrs_plugin",
+ "zstd",
 ]
 
 [[package]]
