@@ -782,7 +782,7 @@ mod tests {
         );
         let r2_b2 = r2.band(2).unwrap();
         assert!(!r2_b2.is_indb());
-        assert_eq!(r2_b2.chunk().unwrap().uri, "file:///tmp/example.tif");
+        assert_eq!(r2_b2.chunk().unwrap().uri, Some("file:///tmp/example.tif"));
 
         // Row 3's >12-byte contiguous buffer is shared zero-copy (same data pointer).
         let out_big_ptr = out_rasters
